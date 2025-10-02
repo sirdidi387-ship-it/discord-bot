@@ -8,21 +8,29 @@ logger = logging.getLogger(__name__)
 class FortniteApiClient:
     def __init__(self, api_key: Optional[str] = None, session=None):
         self.api_key = api_key
+        self.session = session
         self.client = None
         logger.info(f'✅ FortniteApiClient inizializzato (API Key: {"✓" if api_key else "✗"})')
     
     async def _get_client(self):
         if not self.client:
             if self.api_key:
-                self.client = fortnite_api.Client(api_key=self.api_key)
+                self.client = fortnite_api.Client(
+                    api_key=self.api_key,
+                    default_language=fortnite_api.GameLanguage.ITALIAN,
+                    session=self.session
+                )
             else:
-                self.client = fortnite_api.Client()
+                self.client = fortnite_api.Client(
+                    default_language=fortnite_api.GameLanguage.ITALIAN,
+                    session=self.session
+                )
         return self.client
     
     async def get_shop(self) -> Optional[Dict[str, Any]]:
         try:
             client = await self._get_client()
-            shop = await client.fetch_br_shop()
+            shop = await client.fetch_shop()
             
             result = {
                 'status': 200,
@@ -48,8 +56,8 @@ class FortniteApiClient:
                         'bundle': None
                     }
                     
-                    if entry.items:
-                        for item in entry.items:
+                    if entry.brItems:
+                        for item in entry.brItems:
                             item_data = {
                                 'id': item.id,
                                 'name': item.name,
@@ -79,34 +87,32 @@ class FortniteApiClient:
     async def search_cosmetics(self, search_term: str) -> Optional[Dict[str, Any]]:
         try:
             client = await self._get_client()
-            cosmetics = await client.fetch_cosmetics_br(language=fortnite_api.Language.ITALIAN)
+            cosmetics = await client.search_br_cosmetics(search_term)
             
             if not cosmetics:
                 return {'status': 200, 'data': []}
             
-            search_lower = search_term.lower()
             results = []
             
             for cosmetic in cosmetics:
-                if cosmetic.name and search_lower in cosmetic.name.lower():
-                    result_data = {
-                        'id': cosmetic.id,
-                        'name': cosmetic.name,
-                        'description': cosmetic.description or '',
-                        'type': {'value': cosmetic.type.value if cosmetic.type else 'unknown', 'displayValue': cosmetic.type.display_value if cosmetic.type and hasattr(cosmetic.type, 'display_value') else ''},
-                        'rarity': {'value': cosmetic.rarity.value if cosmetic.rarity else 'common', 'displayValue': cosmetic.rarity.display_value if cosmetic.rarity and hasattr(cosmetic.rarity, 'display_value') else ''},
-                        'images': {}
-                    }
-                    
-                    if hasattr(cosmetic, 'images') and cosmetic.images:
-                        if hasattr(cosmetic.images, 'icon'):
-                            result_data['images']['icon'] = cosmetic.images.icon
-                        if hasattr(cosmetic.images, 'featured'):
-                            result_data['images']['featured'] = cosmetic.images.featured
-                        if hasattr(cosmetic.images, 'small_icon'):
-                            result_data['images']['smallIcon'] = cosmetic.images.small_icon
-                    
-                    results.append(result_data)
+                result_data = {
+                    'id': cosmetic.id,
+                    'name': cosmetic.name,
+                    'description': cosmetic.description or '',
+                    'type': {'value': cosmetic.type.value if cosmetic.type else 'unknown', 'displayValue': cosmetic.type.display_value if cosmetic.type and hasattr(cosmetic.type, 'display_value') else ''},
+                    'rarity': {'value': cosmetic.rarity.value if cosmetic.rarity else 'common', 'displayValue': cosmetic.rarity.display_value if cosmetic.rarity and hasattr(cosmetic.rarity, 'display_value') else ''},
+                    'images': {}
+                }
+                
+                if hasattr(cosmetic, 'images') and cosmetic.images:
+                    if hasattr(cosmetic.images, 'icon'):
+                        result_data['images']['icon'] = cosmetic.images.icon
+                    if hasattr(cosmetic.images, 'featured'):
+                        result_data['images']['featured'] = cosmetic.images.featured
+                    if hasattr(cosmetic.images, 'small_icon'):
+                        result_data['images']['smallIcon'] = cosmetic.images.small_icon
+                
+                results.append(result_data)
             
             logger.info(f'✅ Ricerca cosmetici "{search_term}": {len(results)} risultati')
             return {'status': 200, 'data': results}
@@ -161,7 +167,7 @@ class FortniteApiClient:
     async def get_news(self) -> Optional[Dict[str, Any]]:
         try:
             client = await self._get_client()
-            news = await client.fetch_br_news(language=fortnite_api.Language.ITALIAN)
+            news = await client.fetch_news_br()
             
             if not news:
                 return None
@@ -192,7 +198,7 @@ class FortniteApiClient:
     async def get_map(self) -> Optional[Dict[str, Any]]:
         try:
             client = await self._get_client()
-            map_data = await client.fetch_map(language=fortnite_api.Language.ITALIAN)
+            map_data = await client.fetch_map()
             
             if not map_data:
                 return {'status': 404}
@@ -220,7 +226,7 @@ class FortniteApiClient:
     async def get_playlists(self) -> Optional[Dict[str, Any]]:
         try:
             client = await self._get_client()
-            playlists = await client.fetch_playlists(language=fortnite_api.Language.ITALIAN)
+            playlists = await client.fetch_playlists()
             
             if not playlists:
                 return {'status': 200, 'data': []}
@@ -241,6 +247,4 @@ class FortniteApiClient:
             return {'status': 500, 'data': []}
     
     async def close(self):
-        if self.client:
-            await self.client.close()
-            logger.info('✅ Client Fortnite API chiuso')
+        logger.info('✅ Client Fortnite API chiuso (no action needed)')
